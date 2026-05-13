@@ -239,13 +239,47 @@ class SuperCollection:
         return [col for col in self.container if isinstance(col, collection)]
 
 
+class ChainedCollection:
+    """Wraps an ordered list of collections for a single DSID.
+
+    On ``get_th``, each collection is tried in order and the first non-None
+    result is returned.  This allows histograms (e.g. different systematic
+    groups) to be split across multiple files without merging them on disk.
+    Normalization is applied inside each sub-collection's own ``get_th``,
+    so the sum-of-weights is always taken from the file that owns the histogram.
+    """
+
+    def __init__(self, title: str, collections: List[Union[collection, SuperCollection]]):
+        self.title = title
+        self.collections = list(collections)
+
+    def __len__(self):
+        return len(self.collections)
+
+    def get_th(
+        self,
+        histoName: str,
+        norm: Optional[normalizationHelper] = None,
+        skipBad: bool = False,
+    ) -> Optional[TH1]:
+        for i, col in enumerate(self.collections):
+            h = col.get_th(histoName, norm, skipBad=True)
+            if h is not None:
+                return h
+        # All collections missed — honour skipBad from caller
+        if not skipBad:
+            log.error(f"Object {histoName} not found in any collection of ChainedCollection '{self.title}'")
+            raise RuntimeError
+        return None
+
+
 class CollectionContainer:
     """Manages a set of collections"""
 
     def __init__(self) -> None:
-        self.container: Dict[str, Union[collection, SuperCollection]] = {}
+        self.container: Dict[str, Union[collection, SuperCollection, ChainedCollection]] = {}
 
-    def __getitem__(self, index: str) -> Union[collection, SuperCollection]:
+    def __getitem__(self, index: str) -> Union[collection, SuperCollection, ChainedCollection]:
         return self.container[index]
 
     def add_dataset(self, ds: dataset, sow: Optional[sumOfWeightHelper] = None, replace=False) -> None:
@@ -283,7 +317,7 @@ class CollectionContainer:
             return True
         return False
 
-    def get(self, name):
+    def get(self, name) -> Union[collection, SuperCollection, "ChainedCollection"]:
         """ Get sample from supercollection
         """
         if name not in self.container.keys():
@@ -324,6 +358,12 @@ class CollectionContainer:
         if self._exist_check(col_name):
             return
 
+        self.container[col_name] = col
+
+    def add_chained_collection(self, col_name: str, col: ChainedCollection, replace: bool = False) -> None:
+        """Register a ChainedCollection under col_name."""
+        if self._exist_check(col_name) and not replace:
+            return
         self.container[col_name] = col
 
     def add_collections_by_name(

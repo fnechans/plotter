@@ -1,6 +1,6 @@
 from .dataset import dataset  # NOQA
 from .dataset import sumOfWeightHelper  # NOQA
-from .collection import collection, SuperCollection  # NOQA
+from .collection import collection, SuperCollection, ChainedCollection  # NOQA
 from .collection import normalizationHelper  # NOQA
 from .histo import histo  # NOQA
 from .pad import pad  # NOQA
