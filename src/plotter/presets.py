@@ -13,6 +13,46 @@ import logging
 log = logging.getLogger(__name__)
 
 
+def _xrange_from_nonempty_bins(histos: List[histo]):
+    """Return the span from the first to the last non-empty visible bin."""
+    if len(histos) == 0:
+        raise ValueError("At least one histogram is required to derive x-range.")
+
+    reference = histos[0].th
+    xMin = reference.GetBinLowEdge(1)
+    xMax = reference.GetBinLowEdge(reference.GetNbinsX() + 1)
+
+    found_content = False
+    for wrapped_histo in histos:
+        hist = wrapped_histo.th
+        first_nonzero = None
+        last_nonzero = None
+
+        for i_bin in range(1, hist.GetNbinsX() + 1):
+            if hist.GetBinContent(i_bin) == 0:
+                continue
+            if first_nonzero is None:
+                first_nonzero = i_bin
+            last_nonzero = i_bin
+
+        if first_nonzero is None or last_nonzero is None:
+            continue
+
+        hist_xmin = hist.GetBinLowEdge(first_nonzero)
+        hist_xmax = hist.GetBinLowEdge(last_nonzero + 1)
+
+        if not found_content:
+            xMin = hist_xmin
+            xMax = hist_xmax
+            found_content = True
+            continue
+
+        xMin = min(xMin, hist_xmin)
+        xMax = max(xMax, hist_xmax)
+
+    return (xMin, xMax)
+
+
 class simple:
     def __init__(
         self,
@@ -96,7 +136,7 @@ class dataMC:
         self.ratioPad.set_title(xTitle, ratioTitle)
 
     def add_and_plot(
-        self, hData: histo, _hMCs: List[histo], _hShapes: List[histo] = []
+        self, hData: histo, _hMCs: List[histo], _hShapes: List[histo] = [], shapes_vs_mc=False
     ):
 
         if len(_hMCs) == 0:
@@ -109,7 +149,8 @@ class dataMC:
         self.hMCs: List[histo] = []
         for _hMC in _hMCs:
             hMC = _hMC.clone("stack")
-            hMC.linewidth = 0  # do not show stat of individual stack components
+            if len(self.hMCs) != 0:
+                hMC.linewidth = 0  # do not show stat of individual stack components
             for hOther in self.hMCs:
                 hOther.th.Add(hMC.th)
             self.hMCs.append(hMC)
@@ -146,12 +187,28 @@ class dataMC:
         self.mainPad.plot_histos()
 
         if self.hShapes != []:
-            self.hErr = self.hData.get_ratio(self.hData)
-            self.hErr.title = "Data Stat. Unc."
-            self.hRatio = self.hMCs[0].get_ratio(self.hData, fillToLine=True)
-            self.hRatioShapes = [h.get_ratio(self.hData) for h in self.hShapes]
-            self.ratioPad.add_histos([self.hErr, self.hRatio])
-            self.ratioPad.add_histos(self.hRatioShapes)
+            if not shapes_vs_mc:
+                self.hErr = self.hData.get_ratio(self.hData)
+                self.hErr.title = "Data Stat. Unc."
+                self.hRatio = self.hMCs[0].get_ratio(self.hData, fillToLine=False)
+            #    self.hRatioShapes = [h.get_ratio(self.hData) for h in self.hShapes]
+                self.ratioPad.add_histos([self.hErr, self.hRatio])
+            #    self.ratioPad.add_histos(self.hRatioShapes)
+            if shapes_vs_mc:
+                self.hErr = self.hMCs[0].get_ratio(self.hMCs[0])
+                self.hErr.title = "MC Stat. Unc."
+                self.hRatio = hData.get_ratio(self.hMCs[0], fillToLine=False)
+                self.hRatioShapes = [self.hMCs[0].get_ratio(h) for h in self.hShapes]
+                # hacking, copy all properties properly
+                for hRatio, h in zip(self.hRatioShapes, self.hShapes):
+                    hRatio.linewidth = 2
+                    hRatio.linecolor = h.linecolor
+                    hRatio.fillcolor = h.fillcolor
+                    hRatio.markerstyle = h.markerstyle
+                    hRatio.markersize = h.markersize
+                self.ratioPad.add_histos([self.hErr])
+                self.ratioPad.add_histos(self.hRatioShapes)
+                self.ratioPad.add_histos([self.hRatio])
         else:
             self.hErr = self.hMCs[0].get_ratio(self.hMCs[0])
             self.hErr.title = "MC Stat. Unc."
@@ -178,32 +235,12 @@ class dataMC:
         self.ratioPad.update_range()
 
     def _xrange_emptysupressed(self):
-        """Determine x range containing nonzero"""  # TODO REVIEW
-        xMin = self.hData.th.GetBinLowEdge(1)
-        xMax = self.hData.th.GetBinLowEdge(self.hData.th.GetNbinsX() + 1)
-        prevCont = False
-        minDone = False
-        maxDone = False
-        for i in range(self.hData.th.GetNbinsX()):
-            iBin = i + 1
-            if (
-                self.hData.th.GetBinContent(iBin) != 0
-                or self.hMCs[0].th.GetBinContent(iBin) != 0
-            ):
-                minDone = True
-                prevCont = True
-                continue
-
-            if not minDone:
-                xMin = self.hData.th.GetBinLowEdge(iBin + 1)
-            if prevCont:
-                xMax = self.hData.th.GetBinLowEdge(iBin)
-                maxDone = True
-            prevCont = False
-        if not maxDone:
-            xMax = self.hData.th.GetBinLowEdge(self.hData.th.GetNbinsX() + 1)
-
-        return (xMin, xMax)
+        """Determine x range from the first to the last non-empty bin."""
+        xrange_histos = [self.hData]
+        if len(self.hMCs) != 0:
+            xrange_histos.append(self.hMCs[0])
+        xrange_histos.extend(self.hShapes)
+        return _xrange_from_nonempty_bins(xrange_histos)
 
     def set_xrange(self, min, max):
         self.custom_xrange = True
@@ -371,33 +408,8 @@ class Comparison:
         self.ratioPad.update_range()
 
     def _xrange_emptysupressed(self):
-        """Determine x range containing nonzero"""  # TODO REVIEW
-        # reference
-        hist = self.histos[0]
-        xMin = hist.th.GetBinLowEdge(1)
-        xMax = hist.th.GetBinLowEdge(hist.th.GetNbinsX() + 1)
-        prevCont = False
-        minDone = False
-        maxDone = False
-        for i in range(hist.th.GetNbinsX()):
-            iBin = i + 1
-            if (
-                hist.th.GetBinContent(iBin) != 0
-            ):
-                minDone = True
-                prevCont = True
-                continue
-
-            if not minDone:
-                xMin = hist.th.GetBinLowEdge(iBin + 1)
-            if prevCont:
-                xMax = hist.th.GetBinLowEdge(iBin)
-                maxDone = True
-            prevCont = False
-        if not maxDone:
-            xMax = hist.th.GetBinLowEdge(hist.th.GetNbinsX() + 1)
-
-        return (xMin, xMax)
+        """Determine x range from the first to the last non-empty bin."""
+        return _xrange_from_nonempty_bins(self.histos)
 
     def set_xrange(self, min, max):
         self.custom_xrange = True
