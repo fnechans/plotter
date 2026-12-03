@@ -163,7 +163,7 @@ class SuperCollection:
     """Holds set of collections or SuperCollections, necessary for scaling collections"""
 
     def __init__(self, title: str, scale_factor: Optional[float] = 1):
-        self.container: List[Union[collection, "SuperCollection"]] = []
+        self.container: List[Union[collection, "SuperCollection", "ChainedCollection"]] = []
 
         self.title = title
         self.scale_factor = scale_factor
@@ -171,7 +171,7 @@ class SuperCollection:
     def __len__(self):
         return len(self.container)
 
-    def add(self, col: Union[collection, "SuperCollection"]):
+    def add(self, col: Union[collection, "SuperCollection", "ChainedCollection"]):
 
         self.container.append(col)
 
