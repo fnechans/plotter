@@ -191,14 +191,14 @@ class dataMC:
                 self.hErr = self.hData.get_ratio(self.hData)
                 self.hErr.title = "Data Stat. Unc."
                 self.hRatio = self.hMCs[0].get_ratio(self.hData, fillToLine=False)
-            #    self.hRatioShapes = [h.get_ratio(self.hData) for h in self.hShapes]
+                self.hRatioShapes = [h.get_ratio(self.hData) for h in self.hShapes]
                 self.ratioPad.add_histos([self.hErr, self.hRatio])
-            #    self.ratioPad.add_histos(self.hRatioShapes)
+                self.ratioPad.add_histos(self.hRatioShapes)
             if shapes_vs_mc:
                 self.hErr = self.hMCs[0].get_ratio(self.hMCs[0])
                 self.hErr.title = "MC Stat. Unc."
                 self.hRatio = hData.get_ratio(self.hMCs[0], fillToLine=False)
-                self.hRatioShapes = [self.hMCs[0].get_ratio(h) for h in self.hShapes]
+                self.hRatioShapes = [h.get_ratio(self.hMCs[0]) for h in self.hShapes]
                 # hacking, copy all properties properly
                 for hRatio, h in zip(self.hRatioShapes, self.hShapes):
                     hRatio.linewidth = 2

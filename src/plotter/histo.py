@@ -211,6 +211,11 @@ class histo(Plottable):
         # Rebinning creates a fresh TH1 and ROOT-side styling does not carry over.
         # Preserve the current decorators and reapply them to the replacement object.
         decorators = self.decorators.copy()
+        decorators.update(
+            markersize=self.th.GetMarkerSize(),
+            fillstyle=self.th.GetFillStyle(),
+            linestyle=self.th.GetLineStyle(),
+        )
         self.th = thHelper.rebin(self.th, binedges, False)  # type: ignore
         self.apply_all_style()
         self.decorate(**decorators)
