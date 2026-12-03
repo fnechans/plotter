@@ -155,8 +155,12 @@ class histo(Plottable):
                     edges.append(w)
                 else:
                     log.warning(
-                        "Rebinning requires either int or list, got binning that exceeds histogram range"
-                    )
+                        "Got binning that exceeds histogram range"
+                        + f" {self.th.GetXaxis().GetXmax()}"
+                        + f" when adding bin of width {width}"
+                        )
+                    print(edges)
+
         last_edge = edges[-1]
         if last_edge < self.th.GetXaxis().GetXmax():
             edges.append(self.th.GetXaxis().GetXmax())
@@ -204,8 +208,12 @@ class histo(Plottable):
                 " - list of float + tuples (number of bins, bin width)"
             )
 
+        # Rebinning creates a fresh TH1 and ROOT-side styling does not carry over.
+        # Preserve the current decorators and reapply them to the replacement object.
+        decorators = self.decorators.copy()
         self.th = thHelper.rebin(self.th, binedges, False)  # type: ignore
         self.apply_all_style()
+        self.decorate(**decorators)
 
     def clone(self, th_suffix: Optional[str] = None, histo_title: Optional[str] = None):
 
