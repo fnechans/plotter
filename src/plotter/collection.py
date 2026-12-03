@@ -263,7 +263,7 @@ class ChainedCollection:
         skipBad: bool = False,
     ) -> Optional[TH1]:
         for i, col in enumerate(self.collections):
-            h = col.get_th(histoName, norm, skipBad=True)
+            h = col.get_th(histoName, copy.copy(norm), skipBad=True)
             if h is not None:
                 return h
         # All collections missed — honour skipBad from caller
